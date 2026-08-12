@@ -130,16 +130,22 @@ const AccountPage = (() => {
     // no la fecha_inicio ingresada por el usuario.
     // Así si dos viáticos son el mismo día, el corte es exacto por hora.
     const viatStart = _viatico?.created_at ? new Date(_viatico.created_at) : null;
-    const movs = (!_showAll && viatStart)
+    const periodMode = !_showAll && viatStart;
+    const movs = periodMode
       ? allMovs.filter(m => new Date(m.created_at) >= viatStart)
       : allMovs;
+    // En modo período, el saldo mostrado parte en $0 y solo suma/resta
+    // los movimientos del viático activo (no arrastra el saldo histórico).
+    const saldoMostrado = periodMode
+      ? movs.reduce((s, m) => m.tipo === "ingreso" ? s + m.monto : s - m.monto, 0)
+      : saldo;
     let html = `
       <div class="hero-card" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div>
             <div class="hc-label">Saldo Cuenta Corriente</div>
-            <div class="hc-value">${CLP(saldo)}</div>
-            <div class="hc-sub">Saldo base: ${CLP(_account.saldo_inicial)}</div>
+            <div class="hc-value">${CLP(saldoMostrado)}</div>
+            <div class="hc-sub">${periodMode ? "Desde inicio del viático" : `Saldo base: ${CLP(_account.saldo_inicial)}`}</div>
           </div>
           <button onclick="AccountPage.openAjusteSaldo()"
             style="background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);color:white;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)">
