@@ -63,8 +63,12 @@ const ViaticoPage = (() => {
             <input id="vmv-fecha" type="date" class="form-control">
           </div>
           <div class="form-group">
-            <label class="foto-btn" for="vmv-foto-input">📷 Adjuntar foto boleta/factura</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <label class="foto-btn" for="vmv-foto-input">📷 Tomar foto</label>
+              <label class="foto-btn" for="vmv-foto-gallery-input">🖼️ Subir imagen</label>
+            </div>
             <input id="vmv-foto-input" type="file" accept="image/*" capture="environment" style="display:none">
+            <input id="vmv-foto-gallery-input" type="file" accept="image/*" style="display:none">
             <img id="vmv-foto-preview" class="foto-preview" style="display:none">
           </div>
           <button class="btn btn-primary" id="vmv-save-btn" onclick="ViaticoPage.saveMovement()">Guardar</button>
@@ -348,8 +352,12 @@ const ViaticoPage = (() => {
             ${m.numero_doc ? `<div style="font-size:11px;color:var(--muted)">N° ${m.numero_doc}</div>` : ''}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
               ${m.foto_path ? `<span style="font-size:11px;color:var(--primary)">📎</span>` : ''}
-              ${!isClosed ? `<label style="font-size:11px;color:var(--primary);cursor:pointer" title="Agregar foto">
+              ${!isClosed ? `<label style="font-size:11px;color:var(--primary);cursor:pointer" title="Tomar foto">
                 📎+ <input type="file" accept="image/*" capture="environment" style="display:none"
+                  onchange="ViaticoPage.addFoto(${m.id},this)">
+              </label>
+              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Subir imagen">
+                🖼️+ <input type="file" accept="image/*" style="display:none"
                   onchange="ViaticoPage.addFoto(${m.id},this)">
               </label>` : ''}
             </div>
@@ -726,7 +734,7 @@ const ViaticoPage = (() => {
     document.getElementById("viat-hist-btn")?.addEventListener("click", () => openHistorial());
     document.getElementById("viat-pwd-btn")?.addEventListener("click",  () => openPassword());
     document.getElementById("viat-add-btn")?.addEventListener("click",  () => openModal());
-    document.getElementById("vmv-foto-input")?.addEventListener("change", (e) => {
+    const onFotoSelected = (e) => {
       const file = e.target.files[0];
       if (!file) return;
       Scanner.showUI(file, (enhancedFile, previewUrl) => {
@@ -735,7 +743,9 @@ const ViaticoPage = (() => {
         img.src = previewUrl;
         img.style.display = "block";
       });
-    });
+    };
+    document.getElementById("vmv-foto-input")?.addEventListener("change", onFotoSelected);
+    document.getElementById("vmv-foto-gallery-input")?.addEventListener("change", onFotoSelected);
     document.getElementById("vmv-modal")?.addEventListener("click", (e) => {
       if (e.target === document.getElementById("vmv-modal")) closeModal();
     });

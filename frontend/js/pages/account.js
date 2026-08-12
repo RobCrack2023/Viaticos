@@ -47,8 +47,12 @@ const AccountPage = (() => {
             <input id="mv-fecha" type="date" class="form-control">
           </div>
           <div class="form-group">
-            <label class="foto-btn" for="mv-foto-input">📷 Adjuntar foto boleta/factura</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <label class="foto-btn" for="mv-foto-input">📷 Tomar foto</label>
+              <label class="foto-btn" for="mv-foto-gallery-input">🖼️ Subir imagen</label>
+            </div>
             <input id="mv-foto-input" type="file" accept="image/*" capture="environment" style="display:none">
+            <input id="mv-foto-gallery-input" type="file" accept="image/*" style="display:none">
             <img id="mv-foto-preview" class="foto-preview" style="display:none">
           </div>
           <button class="btn btn-primary" id="mv-save-btn" onclick="AccountPage.saveMovement()">Guardar</button>
@@ -204,8 +208,12 @@ const AccountPage = (() => {
             ${m.numero_doc ? `<div style="font-size:11px;color:var(--muted)">N° ${m.numero_doc}</div>` : ''}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
               ${m.foto_path ? `<span style="font-size:11px;color:var(--primary)">📎</span>` : ''}
-              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Agregar foto">
+              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Tomar foto">
                 📎+ <input type="file" accept="image/*" capture="environment" style="display:none"
+                  onchange="AccountPage.addFoto(${m.id},this)">
+              </label>
+              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Subir imagen">
+                🖼️+ <input type="file" accept="image/*" style="display:none"
                   onchange="AccountPage.addFoto(${m.id},this)">
               </label>
             </div>
@@ -400,7 +408,7 @@ const AccountPage = (() => {
 
   function bind() {
     document.getElementById("acc-add-btn")?.addEventListener("click", () => openModal());
-    document.getElementById("mv-foto-input")?.addEventListener("change", (e) => {
+    const onFotoSelected = (e) => {
       const file = e.target.files[0];
       if (!file) return;
       // Abrir scanner para mejorar la foto
@@ -411,7 +419,9 @@ const AccountPage = (() => {
         img.src = previewUrl;
         img.style.display = "block";
       });
-    });
+    };
+    document.getElementById("mv-foto-input")?.addEventListener("change", onFotoSelected);
+    document.getElementById("mv-foto-gallery-input")?.addEventListener("change", onFotoSelected);
     document.getElementById("mv-modal")?.addEventListener("click", (e) => {
       if (e.target === document.getElementById("mv-modal")) closeModal();
     });
