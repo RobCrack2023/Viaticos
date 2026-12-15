@@ -1,7 +1,6 @@
 const AccountPage = (() => {
   let _account    = null;
-  let _viatico    = null;   // viático activo (para filtrar por período)
-  let _showAll    = false;  // mostrar todo el historial o solo período actual
+  let _showAll    = false;  // mostrar todo el historial o solo el período actual
   let _editId     = null;
 
   function render() {
@@ -67,7 +66,8 @@ const AccountPage = (() => {
             <button class="modal-close" onclick="AccountPage.closeAjusteModal()">✕</button>
           </div>
           <p style="font-size:13px;color:var(--muted);margin-bottom:16px">
-            Usa esto para reflejar cargos automáticos, comisiones bancarias u otras diferencias con el extracto del banco.
+            El saldo base es el punto de partida del período actual. Al cerrar un viático vuelve a $0
+            para comenzar uno nuevo. Úsalo también para reflejar cargos o diferencias con el extracto del banco.
           </p>
           <div class="form-group">
             <label>Nuevo saldo base ($)</label>
@@ -75,7 +75,7 @@ const AccountPage = (() => {
           </div>
           <div id="ajuste-preview" style="background:var(--bg);border-radius:8px;padding:12px;margin-bottom:14px;display:none">
             <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
-              <span style="color:var(--muted)">Saldo actual:</span>
+              <span style="color:var(--muted)">Saldo base actual:</span>
               <span id="ajuste-prev-actual" style="font-weight:700"></span>
             </div>
             <div style="display:flex;justify-content:space-between;font-size:13px">
@@ -91,10 +91,7 @@ const AccountPage = (() => {
   async function load() {
     _showAll = false; // siempre empezar mostrando solo el período actual
     try {
-      [_account, _viatico] = await Promise.all([
-        API.getAccount().catch(() => null),
-        API.getActiveViatico().catch(() => null),
-      ]);
+      _account = await API.getAccount().catch(() => null);
       if (!_account) { renderInit(); return; }
       renderContent();
     } catch (err) {
@@ -123,29 +120,26 @@ const AccountPage = (() => {
   }
 
   function renderContent() {
-    const saldo    = _account.saldo_actual;
     const allMovs  = _account.movements || [];
 
-    // Filtrar por cuándo se CREÓ el viático activo (created_at),
-    // no la fecha_inicio ingresada por el usuario.
-    // Así si dos viáticos son el mismo día, el corte es exacto por hora.
-    const viatStart = _viatico?.created_at ? new Date(_viatico.created_at) : null;
-    const periodMode = !_showAll && viatStart;
-    const movs = periodMode
-      ? allMovs.filter(m => new Date(m.created_at) >= viatStart)
+    // El período actual lo define el servidor (periodo_inicio): parte con el viático
+    // activo o, si no hay, en el cierre del último. Al cerrar un viático la cuenta
+    // vuelve a $0 y lo anterior queda como historial (visible con "Ver historial").
+    const periodStart = _account.periodo_inicio ? new Date(_account.periodo_inicio) : null;
+    const movs = periodStart
+      ? allMovs.filter(m => new Date(m.created_at) >= periodStart)   // resumen: solo el período
       : allMovs;
-    // En modo período, el saldo mostrado parte en $0 y solo suma/resta
-    // los movimientos del viático activo (no arrastra el saldo histórico).
-    const saldoMostrado = periodMode
-      ? movs.reduce((s, m) => m.tipo === "ingreso" ? s + m.monto : s - m.monto, 0)
-      : saldo;
+    const listMovs = _showAll ? allMovs : movs;                       // lista: período o historial
+    const hidden   = allMovs.length - movs.length;                    // movimientos de períodos anteriores
+    // Saldo = saldo base del período + movimientos del período (lo calcula el servidor)
+    const saldoMostrado = _account.saldo_actual;
     let html = `
       <div class="hero-card" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div>
             <div class="hc-label">Saldo Cuenta Corriente</div>
             <div class="hc-value">${CLP(saldoMostrado)}</div>
-            <div class="hc-sub">${periodMode ? "Desde inicio del viático" : `Saldo base: ${CLP(_account.saldo_inicial)}`}</div>
+            <div class="hc-sub">Saldo base del período: ${CLP(_account.saldo_inicial)}</div>
           </div>
           <button onclick="AccountPage.openAjusteSaldo()"
             style="background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);color:white;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)">
@@ -176,16 +170,16 @@ const AccountPage = (() => {
             onclick="App.downloadFile('/api/reports/cc/excel','cuenta_corriente.xlsx')" aria-label="Descargar Excel">${Icons.sheet(15)} Excel</button>
         </div>
       </div>
-      ${viatStart && !_showAll ? `
-      <div style="background:var(--primary-light);border:1px solid var(--primary-mid);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
+      ${hidden > 0 && !_showAll ? `
+      <div style="background:var(--primary-light);border:1px solid var(--primary-mid);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px">
         <div style="font-size:12px;color:var(--primary)">
-          <strong>📅 Período del viático activo</strong><br>
-          <span style="color:var(--muted)">Desde ${fmtDate(_viatico.created_at)} ${new Date(_viatico.created_at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})} · ${allMovs.length - movs.length} mov. anteriores ocultos</span>
+          <strong>📅 Período actual</strong><br>
+          <span style="color:var(--muted)">Desde ${fmtDate(_account.periodo_inicio)} · ${hidden} mov. de períodos anteriores ocultos</span>
         </div>
-        <button class="btn btn-outline btn-sm" onclick="AccountPage.toggleHistory()">Ver todo</button>
-      </div>` : _showAll && viatStart ? `
-      <div style="background:var(--warning-light);border:1px solid #FDE68A;border-radius:var(--radius-sm);padding:8px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:12px;color:var(--warning)">📋 Mostrando historial completo (${allMovs.length} movimientos)</span>
+        <button class="btn btn-outline btn-sm" onclick="AccountPage.toggleHistory()">Ver historial</button>
+      </div>` : _showAll && hidden > 0 ? `
+      <div style="background:var(--warning-light);border:1px solid #FDE68A;border-radius:var(--radius-sm);padding:8px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <span style="font-size:12px;color:var(--warning)">📋 Mostrando historial completo (${allMovs.length} movimientos). El saldo es solo del período actual.</span>
         <button class="btn btn-outline btn-sm" onclick="AccountPage.toggleHistory()">Solo período actual</button>
       </div>` : ''}
       <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -199,11 +193,11 @@ const AccountPage = (() => {
         </select>
       </div>`;
 
-    if (!movs.length) {
-      html += `<div class="empty-state"><div class="icon">📭</div><p>Sin movimientos aún</p></div>`;
+    if (!listMovs.length) {
+      html += `<div class="empty-state"><div class="icon">📭</div><p>Sin movimientos en este período</p></div>`;
     } else {
       html += `<div class="card" style="padding:8px 16px"><ul class="mv-list">`;
-      for (const m of [...movs].reverse()) {
+      for (const m of [...listMovs].reverse()) {
         const icons = { giro: '💵', compra: '🛒', ingreso: '📥' };
         const isPos = m.tipo === 'ingreso';
         const tipoLabel = { giro: 'Giro', compra: 'Compra', ingreso: 'Ingreso' }[m.tipo] || m.tipo;
@@ -284,7 +278,11 @@ const AccountPage = (() => {
         if (cached) {
           const fakeMv = { id: Date.now(), ...data, fecha: data.fecha || new Date().toISOString(), created_at: new Date().toISOString(), foto_path: null, __pending: true };
           cached.movements = [...(cached.movements || []), fakeMv];
-          cached.saldo_actual = cached.saldo_inicial + cached.movements.reduce((s, m) => m.tipo === "ingreso" ? s + m.monto : s - m.monto, 0);
+          // Saldo = base + movimientos del período actual (igual que el servidor)
+          const desde = cached.periodo_inicio ? new Date(cached.periodo_inicio) : null;
+          cached.saldo_actual = cached.saldo_inicial + cached.movements
+            .filter(m => !desde || new Date(m.created_at) >= desde)
+            .reduce((s, m) => m.tipo === "ingreso" ? s + m.monto : s - m.monto, 0);
           await DB.saveCache("account", cached);
           _account = cached;
         }
@@ -324,7 +322,8 @@ const AccountPage = (() => {
     const input = document.getElementById("ajuste-saldo");
     input.value = _account.saldo_inicial;
     document.getElementById("ajuste-preview").style.display = "none";
-    input.addEventListener("input", () => {
+    // oninput (no addEventListener) para no acumular un listener nuevo en cada apertura
+    input.oninput = () => {
       const nuevo = parseFloat(input.value);
       if (isNaN(nuevo)) { document.getElementById("ajuste-preview").style.display = "none"; return; }
       const diff = nuevo - _account.saldo_inicial;
@@ -332,7 +331,7 @@ const AccountPage = (() => {
       document.getElementById("ajuste-prev-diff").textContent = (diff >= 0 ? "+" : "") + CLP(diff);
       document.getElementById("ajuste-prev-diff").style.color = diff >= 0 ? "var(--success)" : "var(--danger)";
       document.getElementById("ajuste-preview").style.display = "block";
-    }, { once: false });
+    };
     document.getElementById("ajuste-modal").classList.add("open");
   }
 

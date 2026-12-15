@@ -6,6 +6,7 @@ from datetime import datetime
 from ..database import get_db
 from ..models.user import User
 from ..models.account import Account, AccountMovement
+from ..models.viatico import Viatico, ViaticoStatus
 from ..models.movement_photo import MovementPhoto
 from ..schemas.account import AccountInit, AccountOut, MovementCreate, MovementUpdate, MovementOut
 from .auth import get_current_user
@@ -14,9 +15,32 @@ from ..core.config import settings
 router = APIRouter(prefix="/account", tags=["cuenta corriente"])
 
 
-def _calc_saldo(account: Account) -> float:
+def period_start(user_id: int, db: Session) -> Optional[datetime]:
+    """Inicio del período actual de la cuenta corriente = cierre del último viático.
+
+    Al cerrar un viático la CC vuelve a cero: el saldo base pasa a $0 y lo anterior
+    queda como historial (se conserva, pero fuera del período y del saldo). Todo lo
+    registrado después del cierre —incluso antes de crear el viático siguiente— cuenta
+    para el período nuevo. Sin ningún viático cerrado no hay corte (todo cuenta).
+    """
+    last = db.query(Viatico).filter(
+        Viatico.user_id == user_id,
+        Viatico.status == ViaticoStatus.cerrado,
+        Viatico.fecha_cierre.isnot(None),
+    ).order_by(Viatico.fecha_cierre.desc()).first()
+    return last.fecha_cierre if last else None
+
+
+def movements_in_period(account: Account, start: Optional[datetime]) -> list:
+    if start is None:
+        return list(account.movements)
+    return [m for m in account.movements if m.created_at and m.created_at >= start]
+
+
+def calc_saldo(account: Account, start: Optional[datetime]) -> float:
+    """Saldo base del período + movimientos del período."""
     saldo = account.saldo_inicial
-    for m in account.movements:
+    for m in movements_in_period(account, start):
         if m.tipo == "ingreso":
             saldo += m.monto
         else:
@@ -31,12 +55,14 @@ def _get_account(user: User, db: Session) -> Account:
     return account
 
 
-def _build_account_out(account: Account) -> AccountOut:
+def _build_account_out(account: Account, db: Session) -> AccountOut:
+    start = period_start(account.user_id, db)
     return AccountOut.model_validate({
         "id": account.id,
         "user_id": account.user_id,
         "saldo_inicial": account.saldo_inicial,
-        "saldo_actual": _calc_saldo(account),
+        "saldo_actual": calc_saldo(account, start),
+        "periodo_inicio": start,
         "movements": account.movements,
     })
 
@@ -52,7 +78,7 @@ def init_account(data: AccountInit, db: Session = Depends(get_db), current_user:
     db.add(account)
     db.commit()
     db.refresh(account)
-    return _build_account_out(account)
+    return _build_account_out(account, db)
 
 
 @router.put("/saldo", response_model=AccountOut)
@@ -61,7 +87,7 @@ def update_saldo(data: AccountInit, db: Session = Depends(get_db), current_user:
     account.saldo_inicial = data.saldo_inicial
     db.commit()
     db.refresh(account)
-    return _build_account_out(account)
+    return _build_account_out(account, db)
 
 
 @router.get("", response_model=Optional[AccountOut])
@@ -69,7 +95,7 @@ def get_account(db: Session = Depends(get_db), current_user: User = Depends(get_
     account = db.query(Account).filter(Account.user_id == current_user.id).first()
     if not account:
         return None
-    return _build_account_out(account)
+    return _build_account_out(account, db)
 
 
 # ── Movimientos ───────────────────────────────────────────────────────────────

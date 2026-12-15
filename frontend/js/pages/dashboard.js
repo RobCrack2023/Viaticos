@@ -133,8 +133,11 @@ const DashboardPage = (() => {
     }
 
     /* Ultimos movimientos */
+    // Solo movimientos del período actual de la CC (lo anterior es historial de viáticos cerrados)
+    const ccDesde = _account?.periodo_inicio ? new Date(_account.periodo_inicio) : null;
+    const ccPeriodo = (_account?.movements || []).filter(m => !ccDesde || new Date(m.created_at) >= ccDesde);
     const allMovs = [
-      ...(_account?.movements || []).slice(-3).map(m => ({...m, _src:'cc'})),
+      ...ccPeriodo.slice(-3).map(m => ({...m, _src:'cc'})),
       ...(_viatico?.movements || []).slice(-3).map(m => ({...m, _src:'viat'})),
     ].sort((a,b) => new Date(b.fecha) - new Date(a.fecha)).slice(0,5);
 

@@ -10,6 +10,7 @@ from ..models.project import Project
 from ..models.action_type import ActionType
 from ..models.viatico import Viatico, ViaticoMovement, ViaticoStatus, TIPO_TARJETA_EMPRESA
 from ..models.movement_photo import MovementPhoto
+from ..models.account import Account
 from ..schemas.viatico import (
     ViaticoCreate, ViaticoOut, ViaticoClose, ViaticoEdit, ViaticoAdicional,
     ViaticoMovementCreate, ViaticoMovementUpdate, ViaticoMovementOut,
@@ -189,6 +190,12 @@ def close_viatico(data: ViaticoClose, db: Session = Depends(get_db), current_use
     v.fecha_cierre = fecha_cierre
     if data.observaciones:
         v.observaciones = data.observaciones
+    # Al cerrar el viático la cuenta corriente vuelve a cero para el siguiente:
+    # el saldo base pasa a $0 y los movimientos anteriores quedan como historial
+    # (el período nuevo parte en fecha_cierre; ver accounts.period_start).
+    account = db.query(Account).filter(Account.user_id == current_user.id).first()
+    if account:
+        account.saldo_inicial = 0.0
     db.commit()
     db.refresh(v)
     return _build_out(v)

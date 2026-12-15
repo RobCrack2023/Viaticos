@@ -41,6 +41,7 @@ class AccountOut(BaseModel):
     user_id: int
     saldo_inicial: float
     saldo_actual: float = 0.0
+    periodo_inicio: Optional[datetime] = None   # corte del período actual (None = sin corte)
     movements: List[MovementOut] = []
 
     model_config = {"from_attributes": True}

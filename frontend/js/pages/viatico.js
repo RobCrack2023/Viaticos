@@ -716,6 +716,11 @@ const ViaticoPage = (() => {
           <div class="resultado-monto">${CLP(Math.abs(saldo))}</div>
         </div>
       </div>`;
+    document.getElementById("close-preview").insertAdjacentHTML("beforeend", `
+      <div style="background:var(--primary-light);border:1px solid var(--primary-mid);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--primary)">
+        Al cerrar, tu <strong>cuenta corriente vuelve a $0</strong> para comenzar un viático nuevo.
+        El historial se conserva (Cuenta → Ver historial).
+      </div>`);
     document.getElementById("close-obs").value = v.observaciones || "";
     document.getElementById("close-modal").classList.add("open");
   }

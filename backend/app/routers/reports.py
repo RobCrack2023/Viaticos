@@ -18,6 +18,7 @@ from ..models.user import User
 from ..models.viatico import Viatico, ViaticoStatus
 from ..models.account import Account
 from .auth import get_current_user
+from .accounts import period_start, movements_in_period
 from ..core.config import settings
 
 router = APIRouter(prefix="/reports", tags=["reportes"])
@@ -55,17 +56,19 @@ def _get_account_report(user: User, db: Session) -> Account:
     return acc
 
 
-def _calc_account_saldo(acc: Account) -> float:
-    s = acc.saldo_inicial
-    for m in acc.movements:
-        s += m.monto if m.tipo == "ingreso" else -m.monto
-    return s
+def _account_period(acc: Account, db: Session):
+    """Movimientos y saldo del período actual de la CC (ver accounts.period_start)."""
+    movs = movements_in_period(acc, period_start(acc.user_id, db))
+    saldo = acc.saldo_inicial
+    for m in movs:
+        saldo += m.monto if m.tipo == "ingreso" else -m.monto
+    return movs, saldo
 
 
 @router.get("/cc/pdf")
 def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     acc = _get_account_report(current_user, db)
-    saldo = _calc_account_saldo(acc)
+    movs, saldo = _account_period(acc, db)
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=2*cm, rightMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm)
     styles = getSampleStyleSheet()
@@ -77,7 +80,7 @@ def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_
     story.append(Spacer(1, 0.4*cm))
     story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#2563EB")))
     story.append(Spacer(1, 0.4*cm))
-    it = Table([["Colaborador:", current_user.nombre],["Saldo inicial:", CLP(acc.saldo_inicial)],["Saldo actual:", CLP(saldo)]],
+    it = Table([["Colaborador:", current_user.nombre],["Saldo base:", CLP(acc.saldo_inicial)],["Saldo actual:", CLP(saldo)]],
                colWidths=[4*cm, 10*cm])
     it.setStyle(TableStyle([("FONTNAME",(0,0),(0,-1),"Helvetica-Bold"),("FONTSIZE",(0,0),(-1,-1),9),
                              ("TEXTCOLOR",(0,0),(0,-1),colors.HexColor("#6B7280")),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
@@ -87,7 +90,7 @@ def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_
     story.append(Spacer(1,0.4*cm))
     story.append(Paragraph("MOVIMIENTOS", ParagraphStyle("h2",parent=styles["Heading2"],fontSize=11,spaceAfter=6)))
     rows = [["#","Fecha","Tipo","N° Doc","Concepto","Monto"]]
-    for i,m in enumerate(acc.movements,1):
+    for i,m in enumerate(movs,1):
         rows.append([str(i),m.fecha.strftime("%d/%m/%Y"),m.tipo.upper(),m.numero_doc or "-",m.concepto,CLP(m.monto)])
     mv_t = Table(rows, colWidths=[0.6*cm,2.2*cm,1.8*cm,2.2*cm,8*cm,2.5*cm])
     mv_t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#2563EB")),
@@ -98,9 +101,9 @@ def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_
         ("BOTTOMPADDING",(0,0),(-1,-1),5),("TOPPADDING",(0,0),(-1,-1),5)]))
     story.append(mv_t)
     story.append(Spacer(1,0.6*cm))
-    rt = Table([["Saldo inicial:",CLP(acc.saldo_inicial)],
-                ["Total ingresos:",CLP(sum(m.monto for m in acc.movements if m.tipo=="ingreso"))],
-                ["Total egresos:",CLP(sum(m.monto for m in acc.movements if m.tipo!="ingreso"))],
+    rt = Table([["Saldo base:",CLP(acc.saldo_inicial)],
+                ["Total ingresos:",CLP(sum(m.monto for m in movs if m.tipo=="ingreso"))],
+                ["Total egresos:",CLP(sum(m.monto for m in movs if m.tipo!="ingreso"))],
                 ["SALDO ACTUAL:",CLP(saldo)]],colWidths=[5*cm,3*cm],hAlign="RIGHT")
     rt.setStyle(TableStyle([("FONTNAME",(0,0),(-1,-2),"Helvetica"),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),
         ("FONTSIZE",(0,0),(-1,-1),10),("ALIGN",(1,0),(1,-1),"RIGHT"),
@@ -108,7 +111,7 @@ def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_
     story.append(rt)
 
     # Fotos de comprobantes de CC
-    movs_foto = [(i, m) for i, m in enumerate(acc.movements, 1) if m.foto_path]
+    movs_foto = [(i, m) for i, m in enumerate(movs, 1) if m.foto_path]
     if movs_foto:
         story.append(Spacer(1, 0.8*cm))
         story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#2563EB")))
@@ -142,7 +145,7 @@ def account_pdf(db: Session = Depends(get_db), current_user: User = Depends(get_
 @router.get("/cc/excel")
 def account_excel(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     acc = _get_account_report(current_user, db)
-    saldo = _calc_account_saldo(acc)
+    movs, saldo = _account_period(acc, db)
     wb = Workbook(); ws = wb.active; ws.title = "Cuenta Corriente"
     for col, w in zip("ABCDEF", [5,14,12,14,40,16]): ws.column_dimensions[col].width = w
     hdr_font = Font(bold=True, color="FFFFFF", size=10)
@@ -154,14 +157,14 @@ def account_excel(db: Session = Depends(get_db), current_user: User = Depends(ge
     ws["A1"].font = Font(bold=True, size=13, color="2563EB")
     ws["A1"].alignment = Alignment(horizontal="center")
     ws.row_dimensions[1].height = 22
-    for i,(lbl,val) in enumerate([("Saldo inicial:",CLP(acc.saldo_inicial)),("Saldo actual:",CLP(saldo))],3):
+    for i,(lbl,val) in enumerate([("Saldo base:",CLP(acc.saldo_inicial)),("Saldo actual:",CLP(saldo))],3):
         ws[f"A{i}"] = lbl; ws[f"A{i}"].font = Font(bold=True, color="6B7280", size=9)
         ws[f"B{i}"] = val; ws[f"B{i}"].font = Font(size=10)
     start = 7
     for ci,h in enumerate(["#","Fecha","Tipo","N Doc","Concepto","Monto"],1):
         c = ws.cell(row=start,column=ci,value=h)
         c.font=hdr_font; c.fill=hdr_fill; c.alignment=Alignment(horizontal="center"); c.border=thin
-    for i,m in enumerate(acc.movements,1):
+    for i,m in enumerate(movs,1):
         row = start+i
         fill = PatternFill("solid",fgColor="F9FAFB") if i%2==0 else None
         for ci,val in enumerate([i,m.fecha.strftime("%d/%m/%Y"),m.tipo.upper(),m.numero_doc or "-",m.concepto,m.monto],1):
@@ -169,7 +172,7 @@ def account_excel(db: Session = Depends(get_db), current_user: User = Depends(ge
             if fill: c.fill=fill
             if ci==6: c.number_format='#,##0'; c.alignment=Alignment(horizontal="right")
     # Hoja de comprobantes fotográficos
-    movs_foto = [(i, m) for i, m in enumerate(acc.movements, 1) if m.foto_path]
+    movs_foto = [(i, m) for i, m in enumerate(movs, 1) if m.foto_path]
     if movs_foto:
         from openpyxl.drawing.image import Image as XLImage
         ws2 = wb.create_sheet("Comprobantes")
