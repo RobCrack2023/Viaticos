@@ -7,9 +7,9 @@ const AccountPage = (() => {
   function render() {
     return `
       <div class="topbar">
-        <button class="back-btn" onclick="App.navigate('dashboard')">‹</button>
+        <button class="back-btn" onclick="App.navigate('dashboard')" aria-label="Volver">‹</button>
         <h1>Cuenta Corriente</h1>
-        <button class="menu-btn" id="acc-add-btn" title="Agregar">＋</button>
+        <button class="menu-btn" id="acc-add-btn" title="Agregar movimiento" aria-label="Agregar movimiento">${Icons.plus(20, 2.4)}</button>
       </div>
       <div class="content" id="acc-content">
         <div style="text-align:center;padding:40px;color:var(--muted)">Cargando...</div>
@@ -48,8 +48,8 @@ const AccountPage = (() => {
           </div>
           <div class="form-group">
             <div style="display:flex;gap:12px;flex-wrap:wrap">
-              <label class="foto-btn" for="mv-foto-input">📷 Tomar foto</label>
-              <label class="foto-btn" for="mv-foto-gallery-input">🖼️ Subir imagen</label>
+              <label class="foto-btn" for="mv-foto-input">${Icons.camera(17)} Tomar foto</label>
+              <label class="foto-btn" for="mv-foto-gallery-input">${Icons.image(17)} Subir imagen</label>
             </div>
             <input id="mv-foto-input" type="file" accept="image/*" capture="environment" style="display:none">
             <input id="mv-foto-gallery-input" type="file" accept="image/*" style="display:none">
@@ -170,10 +170,10 @@ const AccountPage = (() => {
       <div class="section-header">
         <span class="section-title">Movimientos</span>
         <div style="display:flex;gap:6px">
-          <button class="btn btn-outline btn-sm"
-            onclick="App.downloadFile('/api/reports/cc/pdf','cuenta_corriente.pdf')">📄</button>
-          <button class="btn btn-outline btn-sm"
-            onclick="App.downloadFile('/api/reports/cc/excel','cuenta_corriente.xlsx')">📊</button>
+          <button class="btn btn-outline btn-sm" style="gap:5px"
+            onclick="App.downloadFile('/api/reports/cc/pdf','cuenta_corriente.pdf')" aria-label="Descargar PDF">${Icons.file(15)} PDF</button>
+          <button class="btn btn-outline btn-sm" style="gap:5px"
+            onclick="App.downloadFile('/api/reports/cc/excel','cuenta_corriente.xlsx')" aria-label="Descargar Excel">${Icons.sheet(15)} Excel</button>
         </div>
       </div>
       ${viatStart && !_showAll ? `
@@ -189,7 +189,7 @@ const AccountPage = (() => {
         <button class="btn btn-outline btn-sm" onclick="AccountPage.toggleHistory()">Solo período actual</button>
       </div>` : ''}
       <div style="display:flex;gap:8px;margin-bottom:12px">
-        <input id="mv-search" type="search" class="form-control" placeholder="🔍 Buscar movimiento..."
+        <input id="mv-search" type="search" class="form-control" placeholder="🔍 Buscar..."
           oninput="AccountPage.filterMovements()" style="flex:1">
         <select id="mv-filter-tipo" class="form-control" style="width:130px" onchange="AccountPage.filterMovements()">
           <option value="">Todos</option>
@@ -206,29 +206,30 @@ const AccountPage = (() => {
       for (const m of [...movs].reverse()) {
         const icons = { giro: '💵', compra: '🛒', ingreso: '📥' };
         const isPos = m.tipo === 'ingreso';
-        html += `<li class="mv-item" data-id="${m.id}" data-tipo="${m.tipo}" data-text="${(m.concepto+' '+(m.numero_doc||'')).toLowerCase()}">
+        const tipoLabel = { giro: 'Giro', compra: 'Compra', ingreso: 'Ingreso' }[m.tipo] || m.tipo;
+        html += `<li class="mv-item" data-id="${m.id}" data-tipo="${m.tipo}" data-text="${escapeHtml((m.concepto+' '+(m.numero_doc||'')).toLowerCase())}">
           <div class="mv-icon ${m.tipo}">${icons[m.tipo]}</div>
           <div class="mv-info">
-            <div class="mv-concepto">${m.concepto}</div>
-            <div class="mv-fecha">${fmtDate(m.fecha)}</div>
-            ${m.numero_doc ? `<div style="font-size:11px;color:var(--muted)">N° ${m.numero_doc}</div>` : ''}
-            <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
-              ${m.foto_path ? `<span style="font-size:11px;color:var(--primary)">📎</span>` : ''}
-              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Tomar foto">
-                📎+ <input type="file" accept="image/*" capture="environment" style="display:none"
+            <div class="mv-concepto wrap">${escapeHtml(m.concepto)}</div>
+            <div class="mv-fecha">${fmtDate(m.fecha)} · ${tipoLabel}</div>
+            <div class="mv-meta">
+              ${m.numero_doc ? `<span class="chip">N° ${escapeHtml(m.numero_doc)}</span>` : ''}
+              ${m.foto_path ? `<span class="chip chip-ok" title="Tiene comprobante">${Icons.paperclip(11)} Foto</span>` : ''}
+              <label class="chip chip-btn" title="Tomar foto" aria-label="Tomar foto del comprobante">
+                ${Icons.camera(15)}<input type="file" accept="image/*" capture="environment"
                   onchange="AccountPage.addFoto(${m.id},this)">
               </label>
-              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Subir imagen">
-                🖼️+ <input type="file" accept="image/*" style="display:none"
+              <label class="chip chip-btn" title="Subir imagen" aria-label="Subir imagen del comprobante">
+                ${Icons.image(15)}<input type="file" accept="image/*"
                   onchange="AccountPage.addFoto(${m.id},this)">
               </label>
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+          <div class="mv-side">
             <div class="mv-monto ${isPos ? 'pos' : 'neg'}">${isPos ? '+' : '-'}${CLP(m.monto)}</div>
-            <div class="mv-actions">
-              <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="AccountPage.editMovement(${m.id})">✏️</button>
-              <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="AccountPage.deleteMovement(${m.id})">🗑️</button>
+            <div class="mv-tools">
+              <button class="icon-btn" onclick="AccountPage.editMovement(${m.id})" aria-label="Editar movimiento" title="Editar">${Icons.edit(18)}</button>
+              <button class="icon-btn danger" onclick="AccountPage.deleteMovement(${m.id})" aria-label="Eliminar movimiento" title="Eliminar">${Icons.trash(18)}</button>
             </div>
           </div>
         </li>`;

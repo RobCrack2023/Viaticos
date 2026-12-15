@@ -74,9 +74,9 @@ const AdminViaticoPage = (() => {
               <div class="sb-label">Gastado</div>
               <div class="sb-value" style="color:var(--danger)">${CLP(v.total_gastos)}</div>
             </div>
-            ${v.total_tarjeta > 0 ? `<div class="stat-box">
-              <div class="sb-label">💳 Tarjeta empresa</div>
-              <div class="sb-value">${CLP(v.total_tarjeta)}</div>
+            ${v.total_tarjeta > 0 ? `<div class="stat-box" style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#EFF6FF;border-color:#BFDBFE">
+              <div class="sb-label" style="color:#1D4ED8">${Icons.card(13)} Tarjeta empresa <span style="font-weight:500;text-transform:none;letter-spacing:0">(no descuenta)</span></div>
+              <div class="sb-value" style="margin-top:0;font-size:16px;color:#1D4ED8">${CLP(v.total_tarjeta)}</div>
             </div>` : ''}
           </div>
 

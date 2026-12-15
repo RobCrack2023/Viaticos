@@ -6,13 +6,13 @@ const ViaticoPage = (() => {
   function render() {
     return `
       <div class="topbar">
-        <button class="back-btn" onclick="App.navigate('dashboard')">‹</button>
+        <button class="back-btn" onclick="App.navigate('dashboard')" aria-label="Volver">‹</button>
         <h1>Viático</h1>
-        <div style="display:flex;gap:6px">
-          <button class="menu-btn" id="viat-add-btn" style="display:none" title="Agregar">＋</button>
-          <button class="menu-btn" id="viat-hist-btn" title="Historial" style="font-size:16px">📋</button>
-          <button class="menu-btn" id="viat-pwd-btn"  title="Cambiar clave" style="font-size:16px">🔑</button>
-          <button class="menu-btn" id="viat-logout-btn" style="font-size:13px;font-weight:700">Salir</button>
+        <div class="topbar-actions">
+          <button class="menu-btn" id="viat-add-btn" style="display:none" title="Agregar movimiento" aria-label="Agregar movimiento">${Icons.plus(20, 2.4)}</button>
+          <button class="menu-btn" id="viat-hist-btn" title="Historial" aria-label="Historial de viáticos">${Icons.history(19)}</button>
+          <button class="menu-btn" id="viat-pwd-btn"  title="Cambiar clave" aria-label="Cambiar clave">${Icons.key(19)}</button>
+          <button class="menu-btn" id="viat-logout-btn" title="Salir" aria-label="Salir">${Icons.logout(19)}</button>
         </div>
       </div>
       <div class="content" id="viat-content">
@@ -68,8 +68,8 @@ const ViaticoPage = (() => {
           </div>
           <div class="form-group">
             <div style="display:flex;gap:12px;flex-wrap:wrap">
-              <label class="foto-btn" for="vmv-foto-input">📷 Tomar foto</label>
-              <label class="foto-btn" for="vmv-foto-gallery-input">🖼️ Subir imagen</label>
+              <label class="foto-btn" for="vmv-foto-input">${Icons.camera(17)} Tomar foto</label>
+              <label class="foto-btn" for="vmv-foto-gallery-input">${Icons.image(17)} Subir imagen</label>
             </div>
             <input id="vmv-foto-input" type="file" accept="image/*" capture="environment" style="display:none">
             <input id="vmv-foto-gallery-input" type="file" accept="image/*" style="display:none">
@@ -228,41 +228,53 @@ const ViaticoPage = (() => {
     document.getElementById("viat-add-btn").style.display = "";
     const isClosed = v.status === "cerrado";
 
+    // Porcentaje del monto asignado que ya se gastó (para la barra de progreso)
+    const pctGastado = v.monto_asignado > 0 ? Math.max(0, total / v.monto_asignado * 100) : 0;
+    const progClass  = saldo < 0 ? 'over' : pctGastado >= 80 ? 'warn' : '';
+    const nMovs      = (v.movements || []).length;
+
     let html = `
-      <div class="card" style="background:var(--primary);color:white">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div class="hero-card">
+        <div class="hero-top">
           <div>
-            <div class="sc-label" style="color:rgba(255,255,255,.7)">Saldo Viático</div>
-            <div class="sc-value" style="color:white;font-size:32px">${CLP(saldo)}</div>
-            <div style="font-size:12px;color:rgba(255,255,255,.6);margin-top:4px">Asignado: ${CLP(v.monto_asignado)}</div>
+            <div class="hc-label">Saldo viático</div>
+            <div class="hc-value">${CLP(saldo)}</div>
           </div>
-          <span class="badge ${isClosed ? 'badge-closed' : 'badge-active'}" style="margin-top:4px">${v.status}</span>
+          <span class="badge">${isClosed ? 'Cerrado' : 'Activo'}</span>
+        </div>
+        <div class="hero-progress ${progClass}" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="${Math.min(100, Math.round(pctGastado))}" aria-label="Porcentaje gastado">
+          <span style="width:${Math.min(100, pctGastado).toFixed(1)}%"></span>
+        </div>
+        <div class="hero-foot">
+          <span>Gastado ${CLP(total)}</span>
+          <span>de ${CLP(v.monto_asignado)} · ${Math.round(pctGastado)}%</span>
         </div>
       </div>
 
-      <!-- Info viático -->
-      <div class="card" style="padding:14px 16px">
-        ${infoRow('📁 Proyecto', v.project_id)}
-        ${infoRow('🏢 Cliente', v.client_id)}
-        ${infoRow('⚙️ Acción', v.action_type_id)}
-        ${infoRow('📅 Inicio', fmtDate(v.fecha_inicio))}
-        ${v.fecha_cierre ? infoRow('📅 Cierre', fmtDate(v.fecha_cierre)) : ''}
+      <!-- Datos del viático -->
+      <div class="card info-grid" style="padding:16px">
+        ${infoItem(Icons.folder(13),   'Proyecto', v.project_nombre || '—')}
+        ${infoItem(Icons.building(13), 'Cliente',  v.client_nombre  || '—')}
+        ${infoItem(Icons.zap(13),      'Acción',   v.action_type_nombre || '—')}
+        ${infoItem(Icons.calendar(13), v.fecha_cierre ? 'Período' : 'Inicio',
+                   v.fecha_cierre ? `${fmtDate(v.fecha_inicio)} → ${fmtDate(v.fecha_cierre)}` : fmtDate(v.fecha_inicio))}
       </div>
 
-      <div class="saldo-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-        <div class="card" style="margin:0;padding:12px">
-          <div class="sc-label">Total gastos</div>
-          <div style="font-weight:700;color:var(--danger)">${CLP(total)}</div>
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="sb-label">Total gastos</div>
+          <div class="sb-value" style="color:var(--danger)">${CLP(total)}</div>
         </div>
-        <div class="card" style="margin:0;padding:12px">
-          <div class="sc-label">Saldo restante</div>
-          <div style="font-weight:700;color:${saldo >= 0 ? 'var(--success)' : 'var(--danger)'}">${CLP(saldo)}</div>
-        </div>
-      </div>
-      ${v.total_tarjeta > 0 ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;font-size:13px">
-        <span>💳 Pagado con tarjeta empresa <span style="color:var(--muted);font-size:11px">(no descuenta)</span></span>
-        <strong>${CLP(v.total_tarjeta)}</strong>
-      </div>` : ''}`;
+        ${v.total_tarjeta > 0 ? `<div class="stat-box" style="background:#EFF6FF;border-color:#BFDBFE">
+          <div class="sb-label" style="color:#1D4ED8">Tarjeta empresa</div>
+          <div class="sb-value" style="color:#1D4ED8">${CLP(v.total_tarjeta)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px">no descuenta del saldo</div>
+        </div>` : `<div class="stat-box">
+          <div class="sb-label">Movimientos</div>
+          <div class="sb-value">${nMovs}</div>
+        </div>`}
+      </div>`;
 
     // Alerta de saldo bajo (≤ 20% del asignado o negativo)
     if (!isClosed && v.monto_asignado > 0) {
@@ -291,13 +303,13 @@ const ViaticoPage = (() => {
       const montoOriginal = v.monto_asignado - (v.monto_adicional || 0);
 
       // Botones editar y agregar fondos
-      html += `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-        <button class="btn btn-outline btn-sm" style="flex:1" onclick="ViaticoPage.openEdit()"
-          ${yaEditado ? 'disabled style="flex:1;opacity:.5;cursor:not-allowed" title="Ya fue editado"' : ''}>
-          ✏️ ${yaEditado ? 'Ya editado' : 'Editar viático'}
+      html += `<div class="action-row">
+        <button class="btn btn-outline" onclick="ViaticoPage.openEdit()"
+          ${yaEditado ? 'disabled title="Ya fue editado"' : ''}>
+          ${Icons.edit(16)} ${yaEditado ? 'Ya editado' : 'Editar viático'}
         </button>
-        <button class="btn btn-outline btn-sm" style="flex:1" onclick="ViaticoPage.openAdicional()">
-          💰 Agregar fondos
+        <button class="btn btn-outline" onclick="ViaticoPage.openAdicional()">
+          ${Icons.dollar(16)} Agregar fondos
         </button>
       </div>`;
 
@@ -312,7 +324,7 @@ const ViaticoPage = (() => {
       }
 
       html += `<button class="btn btn-outline" style="margin-bottom:12px;width:100%" onclick="ViaticoPage.previewClose()">
-        👁️ Vista previa / Cerrar viático
+        ${Icons.check(16, 2.4)} Vista previa / Cerrar viático
       </button>`;
     } else {
       const devuelve = saldo >= 0;
@@ -321,13 +333,13 @@ const ViaticoPage = (() => {
         <div class="resultado-monto">${CLP(Math.abs(saldo))}</div>
       </div>`;
       html += `<div style="display:flex;gap:8px;margin-top:12px">
-        <button class="btn btn-outline" style="flex:1"
+        <button class="btn btn-outline" style="flex:1;gap:6px"
           onclick="App.downloadFile('/api/reports/${v.id}/pdf','rendicion_viatico_${v.id}.pdf')">
-          📄 PDF
+          ${Icons.file(16)} PDF
         </button>
-        <button class="btn btn-outline" style="flex:1"
+        <button class="btn btn-outline" style="flex:1;gap:6px"
           onclick="App.downloadFile('/api/reports/${v.id}/excel','rendicion_viatico_${v.id}.xlsx')">
-          📊 Excel
+          ${Icons.sheet(16)} Excel
         </button>
       </div>`;
     }
@@ -350,33 +362,41 @@ const ViaticoPage = (() => {
     if (!movs.length) {
       html += `<div class="empty-state"><div class="icon">📭</div><p>Sin movimientos aún</p></div>`;
     } else {
+      // Icono según categoría (los giros y la tarjeta de empresa tienen el suyo)
+      const catIcons = {
+        'Hotel/Alojamiento': '🏨', 'Alimentacion': '🍽️', 'Transporte': '🚕', 'Combustible': '⛽',
+        'Peajes': '🛣️', 'Materiales': '🧰', 'Comunicaciones': '📱', 'Otros': '🧾',
+      };
+      const mvIcon = (m) => m.tipo === 'giro' ? '💵' : m.tipo === 'tarjeta_empresa' ? '💳' : (catIcons[m.categoria] || '🧾');
+
       html += `<div class="card" style="padding:8px 16px"><ul class="mv-list">`;
       for (const m of [...movs].reverse()) {
-        const icons = { giro: '💵', gasto: '📝', tarjeta_empresa: '💳' };
         const isTarjeta = m.tipo === 'tarjeta_empresa';
-        html += `<li class="mv-item" data-id="${m.id}" data-tipo="${m.tipo}" data-text="${(m.concepto+' '+(m.numero_doc||'')+' '+(m.categoria||'')).toLowerCase()}">
-          <div class="mv-icon ${m.tipo}">${icons[m.tipo] || '📄'}</div>
+        const cat = m.categoria && m.categoria !== 'Otros' ? esc(m.categoria) : '';
+        html += `<li class="mv-item${m.__pending ? ' pending' : ''}" data-id="${m.id}" data-tipo="${m.tipo}" data-text="${esc((m.concepto+' '+(m.numero_doc||'')+' '+(m.categoria||'')).toLowerCase())}">
+          <div class="mv-icon ${m.tipo}">${mvIcon(m)}</div>
           <div class="mv-info">
-            <div class="mv-concepto">${m.concepto}</div>
-            <div class="mv-fecha">${fmtDate(m.fecha)} ${isTarjeta ? '· Tarjeta empresa' : ''} ${m.categoria && m.categoria!=='Otros' ? `· ${m.categoria}` : ''}</div>
-            ${m.numero_doc ? `<div style="font-size:11px;color:var(--muted)">N° ${m.numero_doc}</div>` : ''}
-            <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
-              ${m.foto_path ? `<span style="font-size:11px;color:var(--primary)">📎</span>` : ''}
-              ${!isClosed ? `<label style="font-size:11px;color:var(--primary);cursor:pointer" title="Tomar foto">
-                📎+ <input type="file" accept="image/*" capture="environment" style="display:none"
+            <div class="mv-concepto wrap">${esc(m.concepto)}</div>
+            <div class="mv-fecha">${fmtDate(m.fecha)}${cat ? ` · ${cat}` : ''}${m.tipo === 'giro' ? ' · Giro efectivo' : ''}</div>
+            <div class="mv-meta">
+              ${isTarjeta ? `<span class="chip chip-card">${Icons.card(11)} Tarjeta empresa</span>` : ''}
+              ${m.numero_doc ? `<span class="chip">N° ${esc(m.numero_doc)}</span>` : ''}
+              ${m.foto_path ? `<span class="chip chip-ok" title="Tiene comprobante">${Icons.paperclip(11)} Foto</span>` : ''}
+              ${!isClosed ? `<label class="chip chip-btn" title="Tomar foto" aria-label="Tomar foto del comprobante">
+                ${Icons.camera(15)}<input type="file" accept="image/*" capture="environment"
                   onchange="ViaticoPage.addFoto(${m.id},this)">
               </label>
-              <label style="font-size:11px;color:var(--primary);cursor:pointer" title="Subir imagen">
-                🖼️+ <input type="file" accept="image/*" style="display:none"
+              <label class="chip chip-btn" title="Subir imagen" aria-label="Subir imagen del comprobante">
+                ${Icons.image(15)}<input type="file" accept="image/*"
                   onchange="ViaticoPage.addFoto(${m.id},this)">
               </label>` : ''}
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+          <div class="mv-side">
             <div class="mv-monto ${isTarjeta ? 'neutral' : 'neg'}">${isTarjeta ? '' : '-'}${CLP(m.monto)}</div>
-            ${!isClosed ? `<div class="mv-actions">
-              <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="ViaticoPage.editMovement(${m.id})">✏️</button>
-              <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="ViaticoPage.deleteMovement(${m.id})">🗑️</button>
+            ${!isClosed ? `<div class="mv-tools">
+              <button class="icon-btn" onclick="ViaticoPage.editMovement(${m.id})" aria-label="Editar movimiento" title="Editar">${Icons.edit(18)}</button>
+              <button class="icon-btn danger" onclick="ViaticoPage.deleteMovement(${m.id})" aria-label="Eliminar movimiento" title="Eliminar">${Icons.trash(18)}</button>
             </div>` : ''}
           </div>
         </li>`;
@@ -388,10 +408,12 @@ const ViaticoPage = (() => {
     document.getElementById("viat-add-btn").style.display = isClosed ? "none" : "";
   }
 
-  function infoRow(label, val) {
-    return `<div style="display:flex;gap:8px;margin-bottom:6px;font-size:13px">
-      <span style="color:var(--muted);min-width:100px">${label}</span>
-      <span style="font-weight:600">${val}</span>
+  const esc = (s) => escapeHtml(s);
+
+  function infoItem(icon, label, val) {
+    return `<div class="info-item">
+      <div class="ii-label">${icon}<span>${label}</span></div>
+      <div class="ii-value">${esc(val)}</div>
     </div>`;
   }
 

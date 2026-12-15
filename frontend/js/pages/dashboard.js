@@ -6,7 +6,7 @@ const DashboardPage = (() => {
     return `
       <div class="topbar">
         <h1>Viaticos App</h1>
-        <button class="menu-btn" id="dash-logout-btn" style="font-size:14px;font-weight:700">Salir</button>
+        <button class="menu-btn" id="dash-logout-btn" aria-label="Cerrar sesión">${Icons.logout(17)} Salir</button>
       </div>
       <div class="content" id="dash-content">
         <div style="text-align:center;padding:40px;color:var(--muted)">Cargando...</div>
@@ -156,7 +156,7 @@ const DashboardPage = (() => {
     return `<li class="mv-item">
       <div class="mv-icon ${m.tipo}">${icons[m.tipo] || '📄'}</div>
       <div class="mv-info">
-        <div class="mv-concepto">${m.concepto?.trim() || '(sin concepto)'}</div>
+        <div class="mv-concepto">${escapeHtml(m.concepto?.trim() || '(sin concepto)')}</div>
         <div class="mv-fecha">${fmtDate(m.fecha)}${isTarjeta ? ' · Tarjeta empresa' : ''}</div>
       </div>
       <div class="mv-monto ${isTarjeta ? 'neutral' : isPos ? 'pos' : 'neg'}">${isTarjeta ? '' : isPos ? '+' : '-'}${CLP(m.monto)}</div>

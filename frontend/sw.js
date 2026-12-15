@@ -1,7 +1,8 @@
-const CACHE_NAME = "viaticos-v2";
+const CACHE_NAME = "viaticos-v3";
 const STATIC_ASSETS = [
   "/css/app.css?v=2",
   "/js/app.js",
+  "/js/icons.js",
   "/js/api.js",
   "/js/db.js",
   "/js/sync.js",
