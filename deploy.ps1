@@ -34,7 +34,14 @@ if (-not $Server) {
   throw "Indica el servidor: -Server <alias|usuario@host> (o define la variable de entorno VIATICOS_VPS_HOST)."
 }
 
-function Git-Out { param([string[]]$GitArgs) $o = & git @GitArgs 2>&1; if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') fallo: $o" }; ($o | Out-String).Trim() }
+function Git-Out {
+  param([string[]]$GitArgs)
+  # En PowerShell 5.1 el stderr informativo de git (p.ej. "From https://...") se vuelve error con 'Stop'.
+  $ErrorActionPreference = "Continue"
+  $o = & git @GitArgs 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') fallo: $o" }
+  ($o | Out-String).Trim()
+}
 
 # ── 1. Comprobaciones locales ────────────────────────────────────────────────
 $current = Git-Out @("rev-parse", "--abbrev-ref", "HEAD")
