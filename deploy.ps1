@@ -24,7 +24,9 @@ param(
   [int]   $Port    = 8001,
   [string]$Branch  = "main",
   [switch]$Push,
-  [switch]$Force
+  [switch]$Force,
+  # Argumentos extra para ssh, p.ej. -SshArgs "-o","HostName=otro.dominio.cl"
+  [string[]]$SshArgs = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -128,7 +130,7 @@ $remote = $remote -replace "`r", ""
 $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remote))
 
 Write-Host "Conectando a $Server..." -ForegroundColor Cyan
-& ssh $Server "echo $b64 | base64 -d | bash"
+& ssh @SshArgs $Server "echo $b64 | base64 -d | bash"
 if ($LASTEXITCODE -ne 0) { throw "El deploy fallo (codigo $LASTEXITCODE). Revisa la salida de arriba." }
 
 Write-Host "Deploy completado: $sha" -ForegroundColor Green
