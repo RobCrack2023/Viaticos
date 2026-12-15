@@ -215,7 +215,27 @@ Luego ve a **Admin → Usuarios → Editar** y cambia la contraseña.
 
 ---
 
-## Actualizar la app (deploy de nuevas versiones)
+## Deploy directo desde tu PC (recomendado)
+
+Desde la raíz del proyecto, con el servidor definido en `~/.ssh/config` (o `usuario@host`):
+
+```powershell
+.\deploy.ps1 -Server mi-vps           # exige árbol limpio y commits ya subidos
+.\deploy.ps1 -Server mi-vps -Push     # sube a origin/main y despliega
+.\deploy.ps1 -Server mi-vps -Force    # sin pedir confirmación
+```
+
+También puedes fijar el servidor una vez: `$env:VIATICOS_VPS_HOST = "mi-vps"`.
+Opciones: `-AppDir` (`/var/www/viaticos`), `-Service` (`viaticos`), `-Port` (`8001`), `-Branch` (`main`).
+
+El script, en el servidor: respalda la BD SQLite (últimos 20 en `~/viaticos_backups`), hace
+`git pull --ff-only`, instala dependencias, reinicia el servicio y verifica que la API responda.
+Si no responde, muestra los logs y el comando para volver atrás. Requiere que el servidor ya
+esté instalado siguiendo los pasos 1–7 de esta guía.
+
+---
+
+## Actualizar la app manualmente (alternativa)
 
 ```bash
 cd /var/www/viaticos
