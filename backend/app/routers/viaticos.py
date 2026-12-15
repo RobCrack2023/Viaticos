@@ -8,7 +8,7 @@ from ..models.user import User
 from ..models.client import Client
 from ..models.project import Project
 from ..models.action_type import ActionType
-from ..models.viatico import Viatico, ViaticoMovement, ViaticoStatus
+from ..models.viatico import Viatico, ViaticoMovement, ViaticoStatus, TIPO_TARJETA_EMPRESA
 from ..models.movement_photo import MovementPhoto
 from ..schemas.viatico import (
     ViaticoCreate, ViaticoOut, ViaticoClose, ViaticoEdit, ViaticoAdicional,
@@ -22,9 +22,11 @@ from ..core.config import settings
 
 router = APIRouter(prefix="/viaticos", tags=["viáticos"])
 
+TIPOS_MOVIMIENTO = ("giro", "gasto", TIPO_TARJETA_EMPRESA)
+
 
 def _calc_viatico(v: Viatico) -> tuple[float, float]:
-    total = sum(m.monto for m in v.movements)
+    total = v.total_gastos  # excluye tarjeta de crédito de la empresa
     saldo = v.monto_asignado - total
     return saldo, total
 
@@ -57,6 +59,7 @@ def _build_out(v: Viatico) -> ViaticoOut:
         "observaciones": v.observaciones,
         "saldo_actual": saldo,
         "total_gastos": total,
+        "total_tarjeta": v.total_tarjeta,
         "movements": v.movements,
     }
     return ViaticoOut.model_validate(data)
@@ -146,7 +149,7 @@ def edit_viatico(data: ViaticoEdit, db: Session = Depends(get_db), current_user:
     if data.fecha_inicio:
         v.fecha_inicio = data.fecha_inicio
     if data.monto_asignado is not None:
-        total_gastado = sum(m.monto for m in v.movements)
+        total_gastado = v.total_gastos
         if data.monto_asignado < total_gastado:
             raise HTTPException(status_code=400, detail=f"El monto no puede ser menor a lo ya gastado ({total_gastado:,.0f})")
         v.monto_asignado = data.monto_asignado
@@ -195,14 +198,16 @@ def close_viatico(data: ViaticoClose, db: Session = Depends(get_db), current_use
 
 @router.post("/active/movements", response_model=ViaticoMovementOut, status_code=status.HTTP_201_CREATED)
 def add_movement(data: ViaticoMovementCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    if data.tipo not in ("giro", "gasto"):
-        raise HTTPException(status_code=400, detail="Tipo debe ser: giro o gasto")
+    if data.tipo not in TIPOS_MOVIMIENTO:
+        raise HTTPException(status_code=400, detail="Tipo debe ser: giro, gasto o tarjeta_empresa")
     v = _active_viatico(current_user, db)
     mv = ViaticoMovement(
         viatico_id=v.id,
         tipo=data.tipo,
         concepto=data.concepto,
         monto=data.monto,
+        categoria=data.categoria,
+        numero_doc=data.numero_doc,
         fecha=data.fecha or datetime.utcnow(),
     )
     db.add(mv)
@@ -218,6 +223,8 @@ def update_movement(mv_id: int, data: ViaticoMovementUpdate, db: Session = Depen
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
     if mv.viatico.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Sin permiso")
+    if data.tipo is not None and data.tipo not in TIPOS_MOVIMIENTO:
+        raise HTTPException(status_code=400, detail="Tipo debe ser: giro, gasto o tarjeta_empresa")
     for field, value in data.model_dump(exclude_none=True).items():
         setattr(mv, field, value)
     db.commit()

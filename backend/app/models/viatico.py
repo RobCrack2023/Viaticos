@@ -5,6 +5,9 @@ import enum
 from ..database import Base
 
 
+TIPO_TARJETA_EMPRESA = "tarjeta_empresa"
+
+
 class ViaticoStatus(str, enum.Enum):
     activo = "activo"
     cerrado = "cerrado"
@@ -33,13 +36,23 @@ class Viatico(Base):
     action_type = relationship("ActionType", back_populates="viaticos")
     movements = relationship("ViaticoMovement", back_populates="viatico", order_by="ViaticoMovement.fecha")
 
+    @property
+    def total_gastos(self) -> float:
+        """Gastos que descuentan del saldo (excluye tarjeta de crédito de la empresa)."""
+        return sum(m.monto for m in self.movements if m.tipo != TIPO_TARJETA_EMPRESA)
+
+    @property
+    def total_tarjeta(self) -> float:
+        """Gastos pagados con la tarjeta de la empresa (no afectan el saldo)."""
+        return sum(m.monto for m in self.movements if m.tipo == TIPO_TARJETA_EMPRESA)
+
 
 class ViaticoMovement(Base):
     __tablename__ = "viatico_movements"
 
     id = Column(Integer, primary_key=True, index=True)
     viatico_id = Column(Integer, ForeignKey("viaticos.id"), nullable=False)
-    tipo = Column(String(20), nullable=False)  # giro, gasto
+    tipo = Column(String(20), nullable=False)  # giro, gasto, tarjeta_empresa
     concepto = Column(String(200), nullable=False)
     monto        = Column(Float, nullable=False)
     categoria    = Column(String(50), default="Otros")

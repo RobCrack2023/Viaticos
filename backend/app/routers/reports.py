@@ -37,9 +37,13 @@ def _get_viatico(viatico_id: int, user: User, db: Session) -> Viatico:
 
 
 def _calc(v: Viatico):
-    total = sum(m.monto for m in v.movements)
+    total = v.total_gastos  # excluye tarjeta de crédito de la empresa
     saldo = v.monto_asignado - total
     return total, saldo
+
+
+def _tipo_label(m) -> str:
+    return m.tipo.replace("_", " ").upper()
 
 
 # ── Exportar Cuenta Corriente (rutas ANTES de las parametrizadas) ─────────────
@@ -261,12 +265,12 @@ def download_pdf(viatico_id: int, db: Session = Depends(get_db), current_user: U
         rows.append([
             str(i),
             m.fecha.strftime("%d/%m/%Y"),
-            m.tipo.upper(),
+            _tipo_label(m),
             m.concepto,
             CLP(m.monto),
         ])
 
-    col_w = [0.8*cm, 2.5*cm, 2*cm, 9*cm, 3*cm]
+    col_w = [0.8*cm, 2.3*cm, 3.2*cm, 7.2*cm, 3.8*cm]
     mv_table = Table(rows, colWidths=col_w)
     mv_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2563EB")),
@@ -291,9 +295,11 @@ def download_pdf(viatico_id: int, db: Session = Depends(get_db), current_user: U
     resumen_data = [
         ["Monto asignado:", CLP(v.monto_asignado)],
         ["Total gastos:", CLP(total_gastos)],
-        [label_resultado + ":", CLP(abs(saldo))],
     ]
-    resumen_table = Table(resumen_data, colWidths=[5*cm, 3*cm], hAlign="RIGHT")
+    if v.total_tarjeta:
+        resumen_data.append(["Pagado con tarjeta empresa (no descuenta):", CLP(v.total_tarjeta)])
+    resumen_data.append([label_resultado + ":", CLP(abs(saldo))])
+    resumen_table = Table(resumen_data, colWidths=[8*cm, 3*cm], hAlign="RIGHT")
     resumen_table.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, -2), "Helvetica"),
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
@@ -330,7 +336,7 @@ def download_pdf(viatico_id: int, db: Session = Depends(get_db), current_user: U
                 label = ParagraphStyle("foto_label", parent=styles["Normal"], fontSize=9,
                                        textColor=colors.HexColor("#6B7280"), spaceBefore=4, spaceAfter=4)
                 bloque = [
-                    Paragraph(f"<b>#{i}</b> — {m.tipo.upper()} | {m.concepto} | {m.fecha.strftime('%d/%m/%Y')} | {CLP(m.monto)}", label),
+                    Paragraph(f"<b>#{i}</b> — {_tipo_label(m)} | {m.concepto} | {m.fecha.strftime('%d/%m/%Y')} | {CLP(m.monto)}", label),
                     Image(foto_abs, width=img_w, height=img_h),
                     Spacer(1, 0.5*cm),
                 ]
@@ -357,8 +363,8 @@ def download_excel(viatico_id: int, db: Session = Depends(get_db), current_user:
     ws.title = "Rendición"
     ws.column_dimensions["A"].width = 5
     ws.column_dimensions["B"].width = 14
-    ws.column_dimensions["C"].width = 14
-    ws.column_dimensions["D"].width = 40
+    ws.column_dimensions["C"].width = 18
+    ws.column_dimensions["D"].width = 44
     ws.column_dimensions["E"].width = 16
 
     blue = "2563EB"
@@ -409,7 +415,7 @@ def download_excel(viatico_id: int, db: Session = Depends(get_db), current_user:
     for i, m in enumerate(v.movements, 1):
         row = start + i
         fill = PatternFill("solid", fgColor=light) if i % 2 == 0 else None
-        values = [i, m.fecha.strftime("%d/%m/%Y"), m.tipo.upper(), m.concepto, m.monto]
+        values = [i, m.fecha.strftime("%d/%m/%Y"), _tipo_label(m), m.concepto, m.monto]
         for col, val in enumerate(values, 1):
             cell = ws.cell(row=row, column=col, value=val)
             cell.border = thin
@@ -424,16 +430,19 @@ def download_excel(viatico_id: int, db: Session = Depends(get_db), current_user:
     resumen = [
         ("Monto asignado:", v.monto_asignado),
         ("Total gastos:", total_gastos),
-        ("DEBE DEVOLVER:" if saldo >= 0 else "A REEMBOLSAR:", abs(saldo)),
     ]
+    if v.total_tarjeta:
+        resumen.append(("Pagado con tarjeta empresa (no descuenta):", v.total_tarjeta))
+    resumen.append(("DEBE DEVOLVER:" if saldo >= 0 else "A REEMBOLSAR:", abs(saldo)))
+    last = len(resumen) - 1
     for j, (lbl, val) in enumerate(resumen):
         r = sum_row + j
         ws[f"D{r}"] = lbl
-        ws[f"D{r}"].font = bold if j == 2 else Font(size=10)
+        ws[f"D{r}"].font = bold if j == last else Font(size=10)
         ws[f"E{r}"] = val
         ws[f"E{r}"].number_format = '#,##0'
         ws[f"E{r}"].alignment = Alignment(horizontal="right")
-        if j == 2:
+        if j == last:
             color = "16A34A" if saldo >= 0 else "DC2626"
             ws[f"D{r}"].font = Font(bold=True, color=color, size=10)
             ws[f"E{r}"].font = Font(bold=True, color=color, size=10)
@@ -460,7 +469,7 @@ def download_excel(viatico_id: int, db: Session = Depends(get_db), current_user:
                 # Etiqueta del movimiento
                 ws2[f"A{cur_row}"] = f"#{i}"
                 ws2[f"A{cur_row}"].font = Font(bold=True, size=10, color=blue)
-                ws2[f"B{cur_row}"] = f"{m.tipo.upper()} | {m.concepto} | {m.fecha.strftime('%d/%m/%Y')} | ${m.monto:,.0f}"
+                ws2[f"B{cur_row}"] = f"{_tipo_label(m)} | {m.concepto} | {m.fecha.strftime('%d/%m/%Y')} | ${m.monto:,.0f}"
                 ws2[f"B{cur_row}"].font = Font(size=10)
                 cur_row += 1
 

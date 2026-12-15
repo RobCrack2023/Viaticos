@@ -31,7 +31,11 @@ const ViaticoPage = (() => {
             <select id="vmv-tipo" class="form-control">
               <option value="gasto">📝 Gasto</option>
               <option value="giro">💵 Giro efectivo</option>
+              <option value="tarjeta_empresa">💳 Tarjeta de crédito empresa</option>
             </select>
+            <div id="vmv-tarjeta-hint" style="display:none;font-size:12px;color:var(--muted);margin-top:6px">
+              Pagado por la empresa: se registra, pero no descuenta del saldo del viático.
+            </div>
           </div>
           <div class="form-group">
             <label>Categoria</label>
@@ -254,7 +258,11 @@ const ViaticoPage = (() => {
           <div class="sc-label">Saldo restante</div>
           <div style="font-weight:700;color:${saldo >= 0 ? 'var(--success)' : 'var(--danger)'}">${CLP(saldo)}</div>
         </div>
-      </div>`;
+      </div>
+      ${v.total_tarjeta > 0 ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;font-size:13px">
+        <span>💳 Pagado con tarjeta empresa <span style="color:var(--muted);font-size:11px">(no descuenta)</span></span>
+        <strong>${CLP(v.total_tarjeta)}</strong>
+      </div>` : ''}`;
 
     // Alerta de saldo bajo (≤ 20% del asignado o negativo)
     if (!isClosed && v.monto_asignado > 0) {
@@ -334,6 +342,7 @@ const ViaticoPage = (() => {
         <option value="">Todos</option>
         <option value="gasto">Gastos</option>
         <option value="giro">Giros</option>
+        <option value="tarjeta_empresa">Tarjeta empresa</option>
       </select>
     </div>`;
 
@@ -343,12 +352,13 @@ const ViaticoPage = (() => {
     } else {
       html += `<div class="card" style="padding:8px 16px"><ul class="mv-list">`;
       for (const m of [...movs].reverse()) {
-        const icons = { giro: '💵', gasto: '📝' };
+        const icons = { giro: '💵', gasto: '📝', tarjeta_empresa: '💳' };
+        const isTarjeta = m.tipo === 'tarjeta_empresa';
         html += `<li class="mv-item" data-id="${m.id}" data-tipo="${m.tipo}" data-text="${(m.concepto+' '+(m.numero_doc||'')+' '+(m.categoria||'')).toLowerCase()}">
           <div class="mv-icon ${m.tipo}">${icons[m.tipo] || '📄'}</div>
           <div class="mv-info">
             <div class="mv-concepto">${m.concepto}</div>
-            <div class="mv-fecha">${fmtDate(m.fecha)} ${m.categoria && m.categoria!=='Otros' ? `· ${m.categoria}` : ''}</div>
+            <div class="mv-fecha">${fmtDate(m.fecha)} ${isTarjeta ? '· Tarjeta empresa' : ''} ${m.categoria && m.categoria!=='Otros' ? `· ${m.categoria}` : ''}</div>
             ${m.numero_doc ? `<div style="font-size:11px;color:var(--muted)">N° ${m.numero_doc}</div>` : ''}
             <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
               ${m.foto_path ? `<span style="font-size:11px;color:var(--primary)">📎</span>` : ''}
@@ -363,7 +373,7 @@ const ViaticoPage = (() => {
             </div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-            <div class="mv-monto neg">-${CLP(m.monto)}</div>
+            <div class="mv-monto ${isTarjeta ? 'neutral' : 'neg'}">${isTarjeta ? '' : '-'}${CLP(m.monto)}</div>
             ${!isClosed ? `<div class="mv-actions">
               <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="ViaticoPage.editMovement(${m.id})">✏️</button>
               <button class="btn btn-ghost btn-sm" style="padding:4px" onclick="ViaticoPage.deleteMovement(${m.id})">🗑️</button>
@@ -395,7 +405,13 @@ const ViaticoPage = (() => {
     document.getElementById("vmv-monto").value = mv?.monto || "";
     document.getElementById("vmv-fecha").value = mv ? mv.fecha.substring(0, 10) : today();
     document.getElementById("vmv-foto-preview").style.display = "none";
+    toggleTarjetaHint();
     document.getElementById("vmv-modal").classList.add("open");
+  }
+
+  function toggleTarjetaHint() {
+    const esTarjeta = document.getElementById("vmv-tipo").value === "tarjeta_empresa";
+    document.getElementById("vmv-tarjeta-hint").style.display = esTarjeta ? "block" : "none";
   }
 
   function closeModal() {
@@ -430,7 +446,11 @@ const ViaticoPage = (() => {
         if (cached) {
           const fakeMv = { id: Date.now(), ...data, fecha: data.fecha || new Date().toISOString(), created_at: new Date().toISOString(), foto_path: null, __pending: true };
           cached.movements = [...(cached.movements || []), fakeMv];
-          cached.total_gastos = (cached.total_gastos || 0) + monto;
+          if (tipo === "tarjeta_empresa") {
+            cached.total_tarjeta = (cached.total_tarjeta || 0) + monto;
+          } else {
+            cached.total_gastos = (cached.total_gastos || 0) + monto;
+          }
           cached.saldo_actual = cached.monto_asignado - cached.total_gastos;
           await DB.saveCache("viatico_active", cached);
           _viatico = cached;
@@ -665,6 +685,9 @@ const ViaticoPage = (() => {
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:14px">
           <span>Total gastos:</span><strong style="color:var(--danger)">${CLP(v.total_gastos)}</strong>
         </div>
+        ${v.total_tarjeta > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted)">
+          <span>💳 Tarjeta empresa (no descuenta):</span><strong>${CLP(v.total_tarjeta)}</strong>
+        </div>` : ''}
         <hr style="border:none;border-top:1px solid var(--border);margin:8px 0">
         <div class="resultado-box ${devuelve ? 'devuelve' : 'cobra'}" style="margin:0">
           <div class="resultado-label">${devuelve ? '⬆ Debe devolver' : '⬇ A reembolsar'}</div>
@@ -734,6 +757,7 @@ const ViaticoPage = (() => {
     document.getElementById("viat-hist-btn")?.addEventListener("click", () => openHistorial());
     document.getElementById("viat-pwd-btn")?.addEventListener("click",  () => openPassword());
     document.getElementById("viat-add-btn")?.addEventListener("click",  () => openModal());
+    document.getElementById("vmv-tipo")?.addEventListener("change", toggleTarjetaHint);
     const onFotoSelected = (e) => {
       const file = e.target.files[0];
       if (!file) return;

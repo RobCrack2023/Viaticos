@@ -150,15 +150,16 @@ const DashboardPage = (() => {
   }
 
   function renderMvItem(m) {
-    const icons = { giro:'💵', compra:'🛒', ingreso:'📥', gasto:'📝' };
+    const icons = { giro:'💵', compra:'🛒', ingreso:'📥', gasto:'📝', tarjeta_empresa:'💳' };
     const isPos = m.tipo === 'ingreso';
+    const isTarjeta = m.tipo === 'tarjeta_empresa'; // pagado por la empresa: no descuenta saldo
     return `<li class="mv-item">
       <div class="mv-icon ${m.tipo}">${icons[m.tipo] || '📄'}</div>
       <div class="mv-info">
         <div class="mv-concepto">${m.concepto?.trim() || '(sin concepto)'}</div>
-        <div class="mv-fecha">${fmtDate(m.fecha)}</div>
+        <div class="mv-fecha">${fmtDate(m.fecha)}${isTarjeta ? ' · Tarjeta empresa' : ''}</div>
       </div>
-      <div class="mv-monto ${isPos ? 'pos' : 'neg'}">${isPos ? '+' : '-'}${CLP(m.monto)}</div>
+      <div class="mv-monto ${isTarjeta ? 'neutral' : isPos ? 'pos' : 'neg'}">${isTarjeta ? '' : isPos ? '+' : '-'}${CLP(m.monto)}</div>
     </li>`;
   }
 

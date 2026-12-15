@@ -305,6 +305,8 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .mv-icon.compra { background: var(--danger-light);  }
 .mv-icon.ingreso{ background: var(--success-light); }
 .mv-icon.gasto  { background: #F3E8FF; }
+.mv-icon.tarjeta_empresa { background: #DBEAFE; }
+.mv-monto.neutral { color: var(--muted); }
 .mv-info { flex: 1; min-width: 0; }
 .mv-concepto { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .mv-fecha { font-size: 11px; color: var(--muted); margin-top: 2px; font-weight: 500; }

@@ -67,6 +67,7 @@ class ViaticoOut(BaseModel):
     observaciones:   Optional[str]
     saldo_actual:    float = 0.0
     total_gastos:    float = 0.0
+    total_tarjeta:   float = 0.0
     movements:       List[ViaticoMovementOut] = []
 
     model_config = {"from_attributes": True}

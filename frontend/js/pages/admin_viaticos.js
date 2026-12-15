@@ -74,6 +74,10 @@ const AdminViaticoPage = (() => {
               <div class="sb-label">Gastado</div>
               <div class="sb-value" style="color:var(--danger)">${CLP(v.total_gastos)}</div>
             </div>
+            ${v.total_tarjeta > 0 ? `<div class="stat-box">
+              <div class="sb-label">💳 Tarjeta empresa</div>
+              <div class="sb-value">${CLP(v.total_tarjeta)}</div>
+            </div>` : ''}
           </div>
 
           <!-- Resultado (solo cerrados) -->
@@ -116,13 +120,13 @@ const AdminViaticoPage = (() => {
               ${v.movements.map(m => `
                 <li class="mv-item" style="padding:8px 0">
                   <div class="mv-icon ${m.tipo}" style="width:32px;height:32px;font-size:14px">
-                    ${m.tipo==='giro'?'💵':'📝'}
+                    ${m.tipo==='giro'?'💵':m.tipo==='tarjeta_empresa'?'💳':'📝'}
                   </div>
                   <div class="mv-info">
                     <div class="mv-concepto">${m.concepto}</div>
-                    <div class="mv-fecha">${fmtDate(m.fecha)}</div>
+                    <div class="mv-fecha">${fmtDate(m.fecha)}${m.tipo==='tarjeta_empresa' ? ' · Tarjeta empresa' : ''}</div>
                   </div>
-                  <div class="mv-monto neg">-${CLP(m.monto)}</div>
+                  <div class="mv-monto ${m.tipo==='tarjeta_empresa' ? 'neutral' : 'neg'}">${m.tipo==='tarjeta_empresa' ? '' : '-'}${CLP(m.monto)}</div>
                 </li>`).join('')}
             </ul>
           </details>` : ''}

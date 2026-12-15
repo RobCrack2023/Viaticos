@@ -23,7 +23,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 # ── Viáticos (todos los usuarios) ─────────────────────────────────────────────
 
 def _build_viatico_out(v: Viatico) -> dict:
-    total = sum(m.monto for m in v.movements)
+    total = v.total_gastos  # excluye tarjeta de crédito de la empresa
     saldo = v.monto_asignado - total
     return {
         "id": v.id,
@@ -42,6 +42,7 @@ def _build_viatico_out(v: Viatico) -> dict:
         "observaciones": v.observaciones,
         "saldo_actual": saldo,
         "total_gastos": total,
+        "total_tarjeta": v.total_tarjeta,
         "movements": v.movements,
     }
 
@@ -76,7 +77,7 @@ def export_all_excel(db: Session = Depends(get_db), _: User = Depends(require_ad
 
     total_asig = total_gast = 0
     for i,v in enumerate(viaticos,1):
-        gastos = sum(m.monto for m in v.movements)
+        gastos = v.total_gastos
         saldo  = v.monto_asignado - gastos
         total_asig += v.monto_asignado; total_gast += gastos
         row = 3+i
@@ -146,7 +147,7 @@ def get_stats(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     by_user, by_project, by_action = {}, {}, {}
 
     for v in viaticos:
-        gastos = sum(m.monto for m in v.movements)
+        gastos = v.total_gastos
         is_closed = v.status.value == "cerrado"
 
         # Por usuario
@@ -175,7 +176,7 @@ def get_stats(db: Session = Depends(get_db), _: User = Depends(require_admin)):
         by_action[aid]["gastado"] += gastos
 
     total_asignado = sum(v.monto_asignado for v in viaticos)
-    total_gastado  = sum(sum(m.monto for m in v.movements) for v in viaticos)
+    total_gastado  = sum(v.total_gastos for v in viaticos)
 
     return {
         "resumen": {
