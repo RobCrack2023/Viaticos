@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
+from pydantic import BaseModel
 import os
 from ..database import get_db
 from ..models.user import User
@@ -253,6 +254,112 @@ def delete_viatico(viatico_id: int, db: Session = Depends(get_db), _: User = Dep
     # 3. Eliminar el viático
     db.delete(v)
     db.commit()
+
+
+RESET_CONFIRM_TEXT = "BORRAR"
+
+
+class ResetDataIn(BaseModel):
+    confirm: str                    # debe ser exactamente "BORRAR"
+    user_id: Optional[int] = None   # None = todos los usuarios
+
+
+def _backup_database() -> Optional[str]:
+    """Copia consistente de la base SQLite antes de un borrado masivo (mejor esfuerzo)."""
+    import sqlite3
+    from datetime import datetime
+    from ..database import engine
+    src_path = engine.url.database
+    if not src_path or not os.path.exists(src_path):
+        return None
+    base = os.path.join(
+        os.path.dirname(os.path.abspath(src_path)),
+        f"viaticos_antes_de_borrar_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+    )
+    dest, n = base + ".db", 1
+    while os.path.exists(dest):   # nunca pisar un respaldo anterior
+        n += 1
+        dest = f"{base}_{n}.db"
+    src = sqlite3.connect(src_path)
+    dst = sqlite3.connect(dest)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return dest
+
+
+def _remove_upload(rel_path: Optional[str]) -> None:
+    if not rel_path:
+        return
+    try:
+        p = os.path.join(settings.UPLOADS_DIR, rel_path)
+        if os.path.exists(p):
+            os.remove(p)
+    except Exception:
+        pass  # si falla el archivo, el registro igual se elimina
+
+
+@router.post("/reset-data")
+def reset_data(
+    data: ResetDataIn,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """Borra TODOS los viáticos y la actividad de cuenta corriente (movimientos, fotos
+    y archivos), de un usuario o de todos. Deja la cuenta corriente con saldo base $0.
+    Conserva usuarios, clientes, proyectos y tipos de acción. Irreversible, salvo por
+    la copia de la base que se genera antes de borrar."""
+    from ..models.account import Account, AccountMovement
+    from ..models.movement_photo import MovementPhoto
+
+    if data.confirm != RESET_CONFIRM_TEXT:
+        raise HTTPException(status_code=400, detail=f'Escribe "{RESET_CONFIRM_TEXT}" para confirmar')
+    if data.user_id is not None and not db.query(User).filter(User.id == data.user_id).first():
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    backup = _backup_database()
+
+    vq = db.query(Viatico)
+    aq = db.query(Account)
+    if data.user_id is not None:
+        vq = vq.filter(Viatico.user_id == data.user_id)
+        aq = aq.filter(Account.user_id == data.user_id)
+    viaticos = vq.all()
+    accounts = aq.all()
+
+    n_viaticos = n_mov_viatico = n_mov_cc = n_fotos = 0
+
+    for v in viaticos:
+        for m in v.movements:
+            _remove_upload(m.foto_path)
+            for ph in db.query(MovementPhoto).filter(
+                MovementPhoto.movement_type == "viatico", MovementPhoto.movement_id == m.id
+            ).all():
+                _remove_upload(ph.foto_path); db.delete(ph); n_fotos += 1
+            db.delete(m); n_mov_viatico += 1
+        db.delete(v); n_viaticos += 1
+
+    for acc in accounts:
+        for m in acc.movements:
+            _remove_upload(m.foto_path)
+            for ph in db.query(MovementPhoto).filter(
+                MovementPhoto.movement_type == "cc", MovementPhoto.movement_id == m.id
+            ).all():
+                _remove_upload(ph.foto_path); db.delete(ph); n_fotos += 1
+            db.delete(m); n_mov_cc += 1
+        acc.saldo_inicial = 0.0
+
+    db.commit()
+    return {
+        "viaticos": n_viaticos,
+        "movimientos_viatico": n_mov_viatico,
+        "movimientos_cc": n_mov_cc,
+        "fotos_extra": n_fotos,
+        "cuentas_reiniciadas": len(accounts),
+        "respaldo": os.path.basename(backup) if backup else None,
+    }
 
 
 @router.get("/viaticos")

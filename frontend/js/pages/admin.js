@@ -17,6 +17,7 @@ const AdminPage = (() => {
           <button class="tab-btn" data-tab="clients" onclick="AdminPage.setTab('clients',this)">Clientes</button>
           <button class="tab-btn" data-tab="projects" onclick="AdminPage.setTab('projects',this)">Proyectos</button>
           <button class="tab-btn" data-tab="actions" onclick="AdminPage.setTab('actions',this)">Acciones</button>
+          <button class="tab-btn" data-tab="data" onclick="AdminPage.setTab('data',this)">Datos</button>
         </div>
       </div>
       <div class="content" id="adm-content" style="padding-top:0">
@@ -50,6 +51,67 @@ const AdminPage = (() => {
     else if (_tab === "clients") await renderClients();
     else if (_tab === "projects") await renderProjects();
     else if (_tab === "actions") await renderActions();
+    else if (_tab === "data") await renderData();
+    // "+" no aplica en la pestaña Datos
+    const addBtn = document.getElementById("adm-add-btn");
+    if (addBtn) addBtn.style.visibility = _tab === "data" ? "hidden" : "";
+  }
+
+  async function renderData() {
+    const users = await API.listUsers();
+    const opts = users.map(u => `<option value="${u.id}">${escapeHtml(u.nombre)} (${escapeHtml(u.email)})</option>`).join("");
+    document.getElementById("adm-content").innerHTML = `
+      <div class="card" style="border:1.5px solid var(--danger)">
+        <div class="card-title" style="color:var(--danger)">Zona de peligro · Borrar datos</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">
+          Elimina <strong>todos los viáticos</strong> con sus movimientos y fotos, y
+          <strong>todos los movimientos de cuenta corriente</strong> (con fotos). La cuenta corriente
+          queda con saldo base $0. Se conservan usuarios, clientes, proyectos y tipos de acción.
+        </p>
+        <div class="form-group">
+          <label>Alcance</label>
+          <select id="reset-user" class="form-control">
+            <option value="">Todos los usuarios</option>
+            ${opts}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Para confirmar escribe <strong>BORRAR</strong></label>
+          <input id="reset-confirm" class="form-control" placeholder="BORRAR" autocomplete="off" autocapitalize="characters">
+        </div>
+        <button class="btn btn-primary" id="reset-btn" style="background:var(--danger)" onclick="AdminPage.resetData()">
+          Borrar datos definitivamente
+        </button>
+        <p style="font-size:12px;color:var(--muted);margin-top:10px">
+          No se puede deshacer desde la app. Antes de borrar, el servidor guarda una copia de la base de datos
+          (junto al archivo .db) por si necesitas recuperar algo.
+        </p>
+      </div>`;
+  }
+
+  async function resetData() {
+    const sel = document.getElementById("reset-user");
+    const userId = sel.value ? parseInt(sel.value) : null;
+    const alcance = userId ? `del usuario "${sel.options[sel.selectedIndex].text}"` : "de TODOS los usuarios";
+    const txt = document.getElementById("reset-confirm").value.trim();
+    if (txt !== "BORRAR") return App.toast('Escribe BORRAR para confirmar');
+    if (!confirm(`¿Borrar definitivamente todos los viáticos y movimientos de cuenta corriente ${alcance}?\n\nNo se puede deshacer desde la app.`)) return;
+    const btn = document.getElementById("reset-btn");
+    btn.disabled = true;
+    try {
+      const r = await API.resetData(txt, userId);
+      await renderData();
+      alert(
+        `Datos borrados.\n\n` +
+        `Viáticos: ${r.viaticos}\nMovimientos de viático: ${r.movimientos_viatico}\n` +
+        `Movimientos de cuenta corriente: ${r.movimientos_cc}\nFotos adicionales: ${r.fotos_extra}\n` +
+        `Cuentas reiniciadas a $0: ${r.cuentas_reiniciadas}` +
+        (r.respaldo ? `\n\nCopia de seguridad: ${r.respaldo}` : "")
+      );
+    } catch (err) {
+      App.toast("Error: " + err.message);
+      btn.disabled = false;
+    }
   }
 
   async function renderUsers() {
@@ -232,5 +294,5 @@ const AdminPage = (() => {
     loadTab();
   }
 
-  return { render, bind, setTab, closeModal, save, newItem, editUser, editClient, editProject, editAction };
+  return { render, bind, setTab, closeModal, save, newItem, editUser, editClient, editProject, editAction, resetData };
 })();

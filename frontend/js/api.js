@@ -139,6 +139,7 @@ const API = (() => {
     deleteViatico:    (id) => req("DELETE", `/admin/viaticos/${id}`),
     deleteAccountMovementsByPeriod: (userId, fi, ff) =>
       req("DELETE", `/admin/account-movements/period?user_id=${userId}&fecha_inicio=${encodeURIComponent(fi)}&fecha_fin=${encodeURIComponent(ff)}`),
+    resetData:        (confirm, userId) => req("POST", "/admin/reset-data", { confirm, user_id: userId || null }),
     listUsers:        () => req("GET",  "/admin/users"),
     createUser:       (data) => req("POST", "/admin/users", data),
     updateUser:       (id, data) => req("PUT", `/admin/users/${id}`, data),
